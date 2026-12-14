@@ -1,0 +1,10 @@
+# Python environment
+.venv/
+__pycache__/
+
+# Piper voice files (downloaded, large)
+*.onnx
+*.onnx.json
+
+# Recordings
+*.wav
