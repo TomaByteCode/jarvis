@@ -1,6 +1,6 @@
 # JARVIS
 
-A local assistant for Omarchy (Arch Linux + Hyprland). Everything runs offline on the laptop:
+A local assistant for your OS. Everything runs offline on the laptop:
 
 - **Brain:** Ollama
 - **Ears:** faster-whisper
