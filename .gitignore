@@ -1,6 +1,8 @@
 # Python environment
 .venv/
+venv/
 __pycache__/
+*.py[cod]
 
 # Piper voice files (downloaded, large)
 *.onnx
@@ -8,3 +10,7 @@ __pycache__/
 
 # Recordings
 *.wav
+
+# OS files
+.DS_Store
+Thumbs.db

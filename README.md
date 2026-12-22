@@ -1,101 +1,158 @@
-# JARVIS
+# Marin
 
-A local assistant for your OS. Everything runs offline on the laptop:
+A restricted, multi-platform local voice and text assistant. Everything runs offline on your device:
 
-- **Brain:** Ollama
-- **Ears:** faster-whisper
-- **Voice:** Piper
+- **Brain:** Ollama (localhost only by default)
+- **Ears:** faster-whisper (optional)
+- **Voice:** Piper (optional)
+
+Works on **Linux**, **macOS**, **Windows**, and **Android (Termux)**. Text mode uses only the Python standard library and Ollama.
 
 ## What it can do
 
 | Ask it to… | How |
 |---|---|
-| Tell the time or the battery level | `get_status` |
-| Open an app ("open chromium") | `hyprctl dispatch exec` |
-| Set the volume or brightness | `wpctl`, `brightnessctl` |
-| Switch workspace ("go to workspace 3") | `hyprctl` |
-| Anything else in the terminal | `run_command`, **only after you type `y`** |
+| Tell the time, OS, or battery level | `get_status` (Linux `/sys`, macOS `pmset`, Windows PowerShell, Termux) |
+| Open an allowed app ("open firefox") | `open_app` (allowlist checked; Hyprland `hyprctl`, macOS `open -a`, Windows/Linux direct launch) |
+| Set the volume | `set_volume` (Linux `wpctl`/`pactl`/`amixer`, macOS `osascript`, Windows `nircmd`, Termux `termux-volume`) |
+| Set the brightness | `set_brightness` (Linux `brightnessctl`, macOS `brightness`, Windows PowerShell, Termux `termux-brightness`) |
+| Switch workspace (Hyprland only) | `switch_workspace` (`hyprctl`) |
+| Shell commands *(disabled by default)* | `run_command` — only available if you explicitly pass `--allow-commands`, **and** confirm `y` |
 
-**Safety:**
-- JARVIS shows every shell command and runs it only if you type `y`.
-- It refuses `sudo`, `su`, `doas`, `pkexec` and `run0` outright. For those it tells you the command to run yourself.
+## Restricted Mode (Default)
 
-## 1. The brain
+Marin runs in **restricted mode** by default:
 
-```
+- **No arbitrary shell execution.** `run_command` is disabled unless you explicitly pass `--allow-commands`.
+- **App allowlist.** `open_app` only launches apps from a safe default list (or your custom `MARIN_ALLOWED_APPS` list) and always blocks shells, scripting runtimes, transfer tools, and admin utilities.
+- **Local-only Ollama.** `MARIN_OLLAMA_URL` must point to `localhost`, `127.0.0.1`, or `::1` unless you explicitly pass `--allow-remote-ollama`.
+- **No hidden network access.** Outbound proxy settings are ignored for local Ollama, and there is no telemetry or auto-updating.
+- **Even with `--allow-commands`:** admin and destructive commands (`sudo`, `su`, `doas`, `pkexec`, `run0`, `runas`, `chmod`, `chown`, `passwd`, `systemctl`, `reg`, `shutdown`, `reboot`, pipe-to-shell, nested `-c` admin payloads, etc.) are refused, and every other command requires typing `y`.
+
+## 1. The brain (Ollama)
+
+Install Ollama from [ollama.com](https://ollama.com) (or via your package manager), start it, and pull a model that supports **tools**:
+
+```bash
+# Linux (Arch)
 sudo pacman -S ollama
 sudo systemctl enable --now ollama
+
+# macOS (Homebrew)
+brew install ollama && ollama serve
+
+# Windows
+winget install Ollama.Ollama
+
+# Pull a tool-capable model
 ollama pull qwen3.8
 ```
 
-Any model with the **tools** tag on ollama.com works:
+You can pick any tool-capable model:
 
-```
-JARVIS_MODEL=gpt-oss:20b python jarvis.py
+```bash
+MARIN_MODEL=qwen3:8b python marin.py
 ```
 
 ## 2. Get the code
 
-```
-cd ~/Projects
-gh repo clone TomaByteCode/jarvis JARVIS
+```bash
+gh repo clone TomaByteCode/jarvis Marin
+cd Marin
 ```
 
 ## 3. Talk to it by typing
 
+```bash
+python3 marin.py
 ```
-cd ~/Projects/JARVIS
-python jarvis.py
+
+On Windows:
+
+```powershell
+python marin.py
 ```
 
-This needs only Python and Ollama: no pip and no extra packages. Type `q` to quit.
+This needs only Python 3 and Ollama—no `pip` or extra packages required. Type `q` to quit.
 
-## 4. Voice
+On **Android (Termux)**, install Python (`pkg install python`), optionally install `termux-api` for battery/volume/brightness, and run `python marin.py`.
 
-Omarchy's Python is too new for some voice packages, so the voice setup uses Python 3.12 through `uv`:
+## 4. Voice (optional)
 
-```
-sudo pacman -S uv
-cd ~/Projects/JARVIS
+Install `uv` (or use `python3 -m venv .venv`) and install the optional voice dependencies:
+
+```bash
+# Using uv (recommended, e.g. Python 3.12 on systems with a newer Python)
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python faster-whisper piper-tts
 .venv/bin/python -m piper.download_voices en_GB-alan-medium
-.venv/bin/python jarvis.py --voice
+.venv/bin/python marin.py --voice
 ```
 
-- In voice mode you press **Enter**, speak, and press **Enter** again.
-- Use `--speak` instead of `--voice` to type your questions but hear the answers.
-- The voice is `en_GB-alan-medium`, a British male voice. It must be downloaded into this folder.
+On Windows:
+
+```powershell
+.venv\Scripts\python.exe -m piper.download_voices en_GB-alan-medium
+.venv\Scripts\python.exe marin.py --voice
+```
+
+- In `--voice` mode, press **Enter**, speak, and press **Enter** again.
+- Use `--speak` instead of `--voice` to type your questions and hear spoken replies.
+- Audio recording automatically picks the first available tool:
+  - **Linux:** `pw-record`, `arecord`, `rec` (SoX), or `ffmpeg`
+  - **macOS:** `rec` (SoX) or `ffmpeg`
+  - **Windows:** `ffmpeg`
+- Audio playback automatically picks:
+  - **Linux:** `pw-play`, `paplay`, `aplay`, or `ffplay`
+  - **macOS:** `afplay`
+  - **Windows:** built-in `winsound` (no extra tool needed)
 
 **If it says "Didn't catch that":**
-- The mic may be muted. Check the F4 key light, or run `wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0`.
-- To test the mic: run `pw-record test.wav`, talk, press Ctrl+C, then run `pw-play test.wav`.
+- Check that your microphone isn't muted (on PipeWire Linux: `wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0`).
+- Test recording separately before retrying `--voice`.
 
-## 5. A shortcut key (optional)
+## 5. Shortcut key on Hyprland (optional)
 
-Add this line to `~/.config/hypr/bindings.conf`:
+Add to `~/.config/hypr/bindings.conf`:
 
+```ini
+bind = SUPER CTRL, J, exec, $terminal -e ~/Projects/Marin/.venv/bin/python ~/Projects/Marin/marin.py --voice
 ```
-bind = SUPER CTRL, J, exec, $terminal -e ~/Projects/JARVIS/.venv/bin/python ~/Projects/JARVIS/jarvis.py --voice
-```
 
-If that key is already taken, pick another. **Super+K** shows which keys are in use.
+## CLI Flags
+
+| Flag | What it does |
+|---|---|
+| `--voice` | Push-to-talk speech input with spoken replies |
+| `--speak` | Text input with spoken replies |
+| `--model NAME` | Override Ollama model (default `MARIN_MODEL` / `qwen3.8`) |
+| `--allow-commands` | Opt in to user-approved non-admin shell commands (off by default) |
+| `--allow-remote-ollama` | Allow `MARIN_OLLAMA_URL` to use a non-localhost host |
 
 ## Settings
 
 | Variable | Default | What it does |
 |---|---|---|
-| `JARVIS_MODEL` | `qwen3.8` | Ollama model |
-| `JARVIS_WHISPER` | `small` | Whisper model size; `base` is faster, `medium` is more accurate |
-| `JARVIS_LANG` | detect | Speech language, e.g. `en` or `cs` |
-| `JARVIS_VOICE` | `en_GB-alan-medium.onnx` next to `jarvis.py` | Path to the Piper voice file |
-| `JARVIS_OLLAMA_URL` | `http://127.0.0.1:11434` | Address of Ollama |
+| `MARIN_MODEL` | `qwen3.8` | Ollama model |
+| `MARIN_WHISPER` | `small` | Whisper model size (`base` is faster, `medium` is more accurate) |
+| `MARIN_LANG` | detect | Speech language, e.g. `en` or `cs` |
+| `MARIN_VOICE` | `en_GB-alan-medium.onnx` next to `marin.py` | Path to the Piper voice file |
+| `MARIN_OLLAMA_URL` | `http://127.0.0.1:11434` | Local Ollama server address |
+| `MARIN_ALLOWED_APPS` | built-in safe list | Comma-separated custom allowlist for `open_app` (blocked executables remain refused) |
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## Roadmap
 
-- [x] Typing mode with tools and a safety check on commands
+- [x] Typing mode with safe built-in tools
 - [x] Push-to-talk voice mode
-- [ ] "Hey Jarvis" wake word (openWakeWord has a ready-made `hey_jarvis` model)
-- [ ] Phone remote over Tailscale
-- [ ] Let it see the screen: `grim` screenshots plus a vision model
-- [ ] Run the model on the GPU (Vulkan), for faster answers
+- [x] Restricted mode by default (no arbitrary shell execution, app allowlist, localhost-only Ollama)
+- [x] Multi-platform support (Linux, macOS, Windows, Android/Termux)
+- [ ] "Hey Marin" wake word
+- [ ] Optional remote access over Tailscale
+- [ ] Optional vision model screen reading
+- [ ] GPU acceleration (Vulkan/Metal/CUDA) for faster answers
